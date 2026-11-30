@@ -1,0 +1,86 @@
+name: APK Android
+
+# Compila el APK de la app móvil (Expo) en los runners de GitHub y lo publica como release.
+# La web de ProyectoInnovacion descarga siempre el último release, así que no hay que tocarla.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'mobile/**'
+      - '.github/workflows/android-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-apk
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: mobile
+    env:
+      EXPO_PUBLIC_API_URL: https://proyectoinnovacion.onrender.com/api
+      NODE_OPTIONS: --max-old-space-size=4096
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Verificar tipos
+        run: npx tsc --noEmit
+
+      - name: Generar proyecto Android (expo prebuild)
+        run: npx expo prebuild --platform android --no-install --clean
+
+      - name: Compilar APK (release)
+        working-directory: mobile/android
+        run: |
+          echo "org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g" >> gradle.properties
+          ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+
+      - name: Preparar artefacto
+        id: meta
+        run: |
+          VERSION=$(node -p "require('./app.json').expo.version")
+          TAG="v${VERSION}-build${GITHUB_RUN_NUMBER}"
+          FILE="nethink-b2b-v${VERSION}-build${GITHUB_RUN_NUMBER}.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "../${FILE}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "file=${FILE}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.meta.outputs.file }}
+          path: ${{ steps.meta.outputs.file }}
+
+      - name: Publicar release
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ steps.meta.outputs.tag }}" "${{ steps.meta.outputs.file }}" \
+            --title "Nethink B2B ${{ steps.meta.outputs.version }} (build ${{ github.run_number }})" \
+            --notes "APK generado automáticamente desde ${GITHUB_SHA::7}. Si tenías una versión instalada desde EAS, desinstálala antes de instalar esta (la firma es distinta)." \
+            --target "${GITHUB_SHA}" \
+            --latest
