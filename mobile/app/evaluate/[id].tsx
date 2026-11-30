@@ -23,7 +23,7 @@ const categories: { key: Category; label: string; hint: string }[] = [
 ];
 const words = ['', 'Muy malo', 'Malo', 'Regular', 'Bueno', 'Excelente'];
 type Evaluacion = { estrellasServicio: number; estrellasCalidad: number; estrellasTiempo: number; estrellasComunicacion: number; comentario?: string | null };
-type Resumen = { idSolicitud: number; codigo: string; proveedor?: string; total?: number; evaluada: boolean; puedeEvaluar: boolean; evaluacion?: Evaluacion | null };
+type Resumen = { idSolicitud: number; codigo: string; proveedor?: string; total?: number; evaluada: boolean; puedeEvaluar: boolean; evaluacion?: Evaluacion | null; cuentaDistinta?: boolean; correoPedido?: string | null };
 const avg = (e: Evaluacion) => (e.estrellasServicio + e.estrellasCalidad + e.estrellasTiempo + e.estrellasComunicacion) / 4;
 const valueOf = (e: Evaluacion, k: Category) => k === 'servicio' ? e.estrellasServicio : k === 'calidad' ? e.estrellasCalidad : k === 'tiempo' ? e.estrellasTiempo : e.estrellasComunicacion;
 
@@ -80,7 +80,14 @@ export default function EvaluateRequest() {
   return <SafeAreaView style={styles.root}><ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
     <BackButton />
     <Text style={styles.title}>Evaluar proveedor</Text>
-    {resumen ? <Card style={styles.summary}>
+    {resumen?.cuentaDistinta ? <Card style={styles.stateCard}>
+      <Ionicons name="person-circle-outline" size={30} color={c.warningText} />
+      <Text style={styles.cardTitle}>Este pedido es de otra cuenta</Text>
+      <Text style={styles.subtitle}>Solo puede evaluarlo quien recibió el pedido: <Text style={styles.strong}>{resumen.correoPedido || 'la cuenta del cliente'}</Text>. Cierra sesión e ingresa con ese correo.</Text>
+      <Button title="Volver al inicio" variant="secondary" onPress={() => router.replace('/(tabs)' as never)} />
+    </Card> : null}
+
+    {resumen && !resumen.cuentaDistinta ? <Card style={styles.summary}>
       <View style={styles.summaryIcon}><Ionicons name="business-outline" size={20} color={c.accentText} /></View>
       <View style={{ flex: 1 }}>
         <Text style={styles.summaryName} numberOfLines={1}>{resumen.proveedor || 'Proveedor'}</Text>
@@ -94,7 +101,7 @@ export default function EvaluateRequest() {
       <Button title="Reintentar" variant="secondary" onPress={() => void load()} />
     </Card> : null}
 
-    {resumen && done ? <Card style={styles.stateCard}>
+    {resumen && !resumen.cuentaDistinta && done ? <Card style={styles.stateCard}>
       <View style={styles.doneBadge}><Ionicons name="checkmark" size={26} color="#22c55e" /></View>
       <Text style={styles.cardTitle}>{enviada ? '¡Gracias por tu evaluación!' : 'Ya evaluaste esta solicitud'}</Text>
       <Text style={styles.subtitle}>Calificación general <Text style={styles.strong}>{avg(done).toFixed(1)} de 5</Text>{enviada ? '. La solicitud quedó completada.' : '.'}</Text>
@@ -103,7 +110,7 @@ export default function EvaluateRequest() {
       <Button title="Volver al historial" onPress={() => router.replace('/history' as never)} />
     </Card> : null}
 
-    {resumen && !done && !resumen.puedeEvaluar ? <Card style={styles.stateCard}>
+    {resumen && !resumen.cuentaDistinta && !done && !resumen.puedeEvaluar ? <Card style={styles.stateCard}>
       <Text style={styles.cardTitle}>Aún no puedes evaluar esta solicitud</Text>
       <Text style={styles.subtitle}>Podrás calificar al proveedor cuando el pedido figure como entregado.</Text>
       <Button title="Ver seguimiento" variant="secondary" onPress={() => router.replace(`/request/${requestId}` as never)} />
