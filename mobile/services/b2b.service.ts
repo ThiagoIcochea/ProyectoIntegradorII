@@ -41,6 +41,10 @@ export const b2bService = {
   config: () => api.get('/config').then(r => r.data), createConfig: (body: unknown, mfaToken: string) => api.post('/config', body, { headers: { 'X-MFA-Authorization': mfaToken } }).then(r => r.data), updateConfig: (id: number, body: unknown, mfaToken: string) => api.put(`/config/${id}`, body, { headers: { 'X-MFA-Authorization': mfaToken } }).then(r => r.data), deleteConfig: (id: number, mfaToken: string) => api.delete(`/config/${id}`, { headers: { 'X-MFA-Authorization': mfaToken } }).then(r => r.data), testConfig: (id: number) => api.post(`/config/${id}/test`, {}).then(r => r.data),
   integrationCredentials: () => api.get('/config/integraciones').then(r => r.data),
   updateIntegrationCredentials: (grupo: 'correo' | 'cloudinary', body: Record<string, string>, mfaToken: string) => api.put(`/config/integraciones/${grupo}`, body, { headers: { 'X-MFA-Authorization': mfaToken } }).then(r => r.data),
+  adminAnalytics: (meses: number) => api.get('/solicitudes/admin/analitica', { params: { meses }, timeout: 60000 }).then(r => r.data),
+  evaluationSummary: (id: number) => api.get(`/evaluaciones/solicitud/${id}`).then(r => r.data),
+  myEvaluated: () => api.get('/evaluaciones/mis-evaluadas').then(r => (r.data || {}) as Record<string, number>),
+  providerEvaluations: () => api.get('/evaluaciones/proveedor').then(r => r.data),
   revealIntegrationCredentials: (mfaToken: string) => api.post('/config/integraciones/revelar', {}, { headers: { 'X-MFA-Authorization': mfaToken } }).then(r => r.data as Record<string, string>),
   revealConfig: (id: number, mfaToken: string) => api.post(`/config/${id}/revelar`, {}, { headers: { 'X-MFA-Authorization': mfaToken } }).then(r => r.data as { valor: string }),
   testIntegrationCredentials: (grupo: 'correo' | 'cloudinary') => api.post(`/config/integraciones/${grupo}/probar`, {}).then(r => r.data)

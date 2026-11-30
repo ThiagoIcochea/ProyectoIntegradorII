@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Text } from 'react-native';
+import { ScrollView, StyleSheet, Text } from 'react-native';
 import { router } from 'expo-router';
 import { AdvertisementsCarousel } from '@/components/advertisements-carousel';
 import { Button, Card, ScreenSkeleton } from '@/components/ui';
@@ -7,7 +7,6 @@ import { spacing } from '@/constants/theme';
 import { useAuth } from '@/hooks/use-auth';
 import { useThemedStyles } from '@/hooks/use-themed-styles';
 import { b2bService } from '@/services/b2b.service';
-import { apiError } from '@/services/api';
 import ProviderDashboard from '@/app/provider-dashboard';
 import AdminOperations from '@/app/admin-operations';
 
@@ -23,7 +22,7 @@ export default function Home() {
     setLoading(true);
     const [profileResult, recommendationsResult] = await Promise.allSettled([b2bService.profile(), b2bService.recommendations()]);
     if (profileResult.status === 'fulfilled') setProfile(profileResult.value);
-    else Alert.alert('No se pudo cargar el perfil', apiError(profileResult.reason));
+    else { try { setProfile(await b2bService.profile()); } catch { /* el saludo usa el correo de la sesión */ } }
     if (recommendationsResult.status === 'fulfilled') {
       const data: any = recommendationsResult.value;
       setRecommended((Array.isArray(data) ? data : data?.data || []).slice(0, 10));

@@ -5,7 +5,7 @@ import { Button, Card, EmptyState, Input, SkeletonCard } from '@/components/ui';
 import { spacing } from '@/constants/theme';
 import { useThemedStyles } from '@/hooks/use-themed-styles';
 import { b2bService } from '@/services/b2b.service';
-import { apiError } from '@/services/api';
+import { apiError, withRetry } from '@/services/api';
 
 const text = (value: unknown) => typeof value === 'string' || typeof value === 'number' ? String(value) : value && typeof value === 'object' ? String((value as Record<string, unknown>).nombre || (value as Record<string, unknown>).descripcion || '') : '';
 // scoreGeneral/scoreFinal come from the backend as a 0-1 fraction; normalize to a 0-100 display scale.
@@ -29,7 +29,7 @@ export default function Reviews() {
     finally { setLoading(false); }
   }, [productId]);
   const loadComments = useCallback(async () => { if (!providerId || !productId) return; setCommentsLoading(true); try { setComments(await b2bService.comments(providerId, productId)); } catch (error) { Alert.alert('No se pudieron cargar reseñas', apiError(error)); setComments([]); } finally { setCommentsLoading(false); } }, [providerId, productId]);
-  useEffect(() => { if (productId) { void loadProviders(); return; } b2bService.products().then(setProducts).catch(error => Alert.alert('No se pudo cargar el catálogo', apiError(error))).finally(() => setLoading(false)); }, [loadProviders, productId]);
+  useEffect(() => { if (productId) { void loadProviders(); return; } withRetry(() => b2bService.products()).then(setProducts).catch(error => Alert.alert('No se pudo cargar el catálogo', apiError(error))).finally(() => setLoading(false)); }, [loadProviders, productId]);
   useEffect(() => { if (selected) { void loadComments(); b2bService.providerIndicators(Number(selected.idProveedor || selected.id)).then(setIndicators).catch(() => setIndicators(null)); } }, [loadComments, selected]);
   const submit = async () => { if (submitting) return; const comentario=draft.trim(); if (!comentario) return Alert.alert('Escribe una reseña', 'Describe tu experiencia antes de publicarla.'); setSubmitting(true); try { await b2bService.createComment({ idProv:providerId, idProd:productId, comentario }); setDraft(''); await loadComments(); } catch (error) { Alert.alert('No se pudo publicar la reseña', apiError(error)); } finally { setSubmitting(false); } };
   const react = async (comment: any, tipo: 'LIKE' | 'DISLIKE') => {

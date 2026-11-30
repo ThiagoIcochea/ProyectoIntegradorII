@@ -50,3 +50,14 @@ export function apiError(error: unknown, fallback = 'No se pudo completar la ope
   }
   return e.message || fallback;
 }
+
+/** Repite una carga una vez tras una pausa breve: cubre el arranque en frío del backend gratuito. */
+export async function withRetry<T>(fn: () => Promise<T>, delayMs = 1500): Promise<T> {
+  try { return await fn(); }
+  catch (first) {
+    const status = (first as { response?: { status?: number } })?.response?.status;
+    if (status && status < 500) throw first; // 4xx: no sirve reintentar
+    await new Promise(r => setTimeout(r, delayMs));
+    return fn();
+  }
+}
