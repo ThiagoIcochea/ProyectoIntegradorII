@@ -10,6 +10,7 @@ import type { MfaFlow, MfaMethod } from '@/models';
 import { apiError } from '@/services/api';
 import { authService } from '@/services/auth.service';
 import { storage } from '@/services/storage';
+import { OtpInput } from '@/components/otp-input';
 
 const labels: Record<MfaMethod, string> = { email: 'Correo', sms: 'SMS', whatsapp: 'WhatsApp', call: 'Llamada' };
 
@@ -17,6 +18,7 @@ export default function Mfa() {
   const { signIn } = useAuth();
   const [flow, setFlow] = useState<MfaFlow | null>(null);
   const [code, setCode] = useState('');
+  const [codeError, setCodeError] = useState(false);
   const [loading, setLoading] = useState(false);
   const [resendSeconds, setResendSeconds] = useState(30);
   const [expiresSeconds, setExpiresSeconds] = useState(300);
@@ -60,11 +62,12 @@ export default function Mfa() {
       setLoading(false);
     }
   };
-  const verify = async () => {
-    if (!flow || !/^\d{6}$/.test(code)) return Alert.alert('Código inválido', 'Ingresa los 6 dígitos de verificación.');
+  const verify = async (value: string = code) => {
+    if (loading) return;
+    if (!flow || !/^\d{6}$/.test(value)) { setCodeError(true); return Alert.alert('Código inválido', 'Ingresa los 6 dígitos de verificación.'); }
     setLoading(true);
     try {
-      const response = await authService.verifyMfa(flow, code);
+      const response = await authService.verifyMfa(flow, value);
       if (flow.purpose === 'PASSWORD_RESET' && response.mfaActionToken) {
         await storage.clearMfa();
         router.replace({ pathname: '/(auth)/reset-password', params: { email: flow.email, token: response.mfaActionToken } });
@@ -81,6 +84,8 @@ export default function Mfa() {
       await storage.clearMfa();
       await signIn(session);
     } catch (error) {
+      setCodeError(true);
+      setCode('');
       Alert.alert('Verificación no completada', apiError(error));
     } finally {
       setLoading(false);
@@ -110,9 +115,9 @@ export default function Mfa() {
     <View style={styles.form}>
       <Text style={styles.formTitle}>Código de verificación</Text>
       {!flow.emailOnly ? <View style={styles.methods}>{(Object.keys(labels) as MfaMethod[]).map(method => <Pressable key={method} accessibilityRole="button" disabled={loading} onPress={() => void changeMethod(method)} style={({ pressed }) => [styles.method, flow.method === method && styles.methodActive, pressed && styles.methodPressed]}><Text style={[styles.methodText, flow.method === method && styles.methodTextActive]}>{labels[method]}</Text></Pressable>)}</View> : <Text style={styles.emailOnly}>Registro protegido por correo electrónico.</Text>}
-      <Input label="Código de 6 dígitos" value={code} onChangeText={value => setCode(value.replace(/\D/g, '').slice(0, 6))} keyboardType="number-pad" maxLength={6} placeholder="Ej. 123456" />
+      <OtpInput value={code} onChange={v => { setCode(v); setCodeError(false); }} onComplete={v => void verify(v)} error={codeError} disabled={loading} />
       <Text style={styles.timer}>El código expira en {expiresSeconds}s.</Text>
-      <Button title="Verificar" onPress={() => void verify()} loading={loading} />
+      <Button title="Verificar" onPress={() => void verify()} loading={loading} disabled={code.length < 6} />
       <Button title={resendSeconds ? `Reenviar en ${resendSeconds}s` : 'Reenviar código'} variant="secondary" onPress={() => void resend()} disabled={Boolean(resendSeconds) || loading} />
       <Button title="Volver al inicio de sesión" variant="secondary" onPress={() => router.replace('/(auth)/login')} />
     </View>

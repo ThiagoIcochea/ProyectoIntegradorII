@@ -33,13 +33,13 @@ export default function TabsLayout() {
     <Tabs.Screen name="admin-users" options={{ title: 'Usuarios', href: admin ? undefined : null }} />
     <Tabs.Screen name="admin-providers" options={{ title: 'Proveedores', href: admin ? undefined : null }} />
     <Tabs.Screen name="admin-more" options={{ title: 'Más', href: admin ? undefined : null }} />
-    <Tabs.Screen name="admin-products" options={{ href: null }} />
-    <Tabs.Screen name="admin-logs" options={{ href: null }} />
+    <Tabs.Screen name="admin-products" options={{ href: null, title: 'Productos' }} />
+    <Tabs.Screen name="admin-logs" options={{ href: null, title: 'Logs del sistema' }} />
     <Tabs.Screen name="profile" options={{ title: 'Perfil', href: undefined }} />
-    <Tabs.Screen name="provider-claims" options={{ href: null }} />
-    <Tabs.Screen name="provider-deliveries" options={{ href: null }} />
-    <Tabs.Screen name="provider-payments" options={{ href: null }} />
-    <Tabs.Screen name="provider-products" options={{ href: null }} />
-    <Tabs.Screen name="provider-api" options={{ href: null }} />
+    <Tabs.Screen name="provider-claims" options={{ href: null, title: 'Reclamos' }} />
+    <Tabs.Screen name="provider-deliveries" options={{ href: null, title: 'Entregas' }} />
+    <Tabs.Screen name="provider-payments" options={{ href: null, title: 'Pagos' }} />
+    <Tabs.Screen name="provider-products" options={{ href: null, title: 'Mis productos' }} />
+    <Tabs.Screen name="provider-api" options={{ href: null, title: 'Configuración API' }} />
   </Tabs>;
 }
