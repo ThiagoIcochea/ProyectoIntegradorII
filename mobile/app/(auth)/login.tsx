@@ -20,6 +20,7 @@ export default function Login() {
   const [remember, setRemember] = useState(false);
   const [loading, setLoading] = useState(false);
   const [hydrating, setHydrating] = useState(true);
+  const [errors, setErrors] = useState<{ correo?: string; password?: string; form?: string }>({});
 
   useEffect(() => {
     let active = true;
@@ -34,7 +35,12 @@ export default function Login() {
   }, []);
 
   const submit = async () => {
-    if (!correo.trim() || !password.trim()) return Alert.alert('Datos requeridos', 'Ingresa tu correo y contraseña.');
+    const next: typeof errors = {};
+    if (!correo.trim()) next.correo = 'Ingresa tu correo.';
+    else if (!/^\S+@\S+\.\S+$/.test(correo.trim())) next.correo = 'Revisa el formato del correo.';
+    if (!password) next.password = 'Ingresa tu contraseña.';
+    setErrors(next);
+    if (next.correo || next.password) return;
     setLoading(true);
     try {
       const res = await authService.login(correo.trim(), password);
@@ -48,7 +54,7 @@ export default function Login() {
       if (!session) throw new Error('La respuesta de inicio de sesión está incompleta.');
       await signIn(session);
     } catch (error) {
-      Alert.alert('No se pudo iniciar sesión', apiError(error, 'Credenciales incorrectas o usuario inactivo.'));
+      setErrors({ form: apiError(error, 'Credenciales incorrectas o usuario inactivo.') });
     } finally {
       setLoading(false);
     }
@@ -70,12 +76,13 @@ export default function Login() {
         <View style={styles.form}>
           <Text style={styles.formTitle}>Inicia sesión</Text>
           <Text style={styles.formIntro}>Usa las credenciales de tu cuenta corporativa.</Text>
-          <Input label="Correo corporativo" autoCapitalize="none" keyboardType="email-address" value={correo} onChangeText={setCorreo} placeholder="nombre@empresa.com" />
-          <Input label="Contraseña" secureTextEntry value={password} onChangeText={setPassword} placeholder="Mínimo 8 caracteres" />
+          <Input label="Correo corporativo" autoCapitalize="none" keyboardType="email-address" value={correo} onChangeText={v => { setCorreo(v); if (errors.correo || errors.form) setErrors({}); }} placeholder="nombre@empresa.com" error={errors.correo} autoComplete="email" textContentType="emailAddress" returnKeyType="next" />
+          <Input label="Contraseña" secureTextEntry value={password} onChangeText={v => { setPassword(v); if (errors.password || errors.form) setErrors({}); }} placeholder="Tu contraseña" error={errors.password} autoComplete="password" textContentType="password" returnKeyType="go" onSubmitEditing={() => void submit()} />
           <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: remember }} onPress={() => setRemember(value => !value)} style={styles.remember} hitSlop={4}>
             <View style={[styles.check, remember && styles.checked]}>{remember && <Text style={styles.checkText}>✓</Text>}</View>
             <Text style={styles.muted}>Recordar mi correo</Text>
           </Pressable>
+          {errors.form ? <View style={styles.formError} accessibilityLiveRegion="polite"><Text style={styles.formErrorText}>{errors.form}</Text></View> : null}
           <Button title="Iniciar sesión" onPress={() => void submit()} loading={loading} />
           <Link href="/(auth)/forgot-password" style={styles.link}>¿Olvidaste tu contraseña?</Link>
           <View style={styles.divider}><View style={styles.line} /><Text style={styles.muted}>¿Aún no tienes cuenta?</Text><View style={styles.line} /></View>
@@ -107,4 +114,6 @@ const useStyles = () => useThemedStyles(c => StyleSheet.create({
   link: { color: c.accentText, fontWeight: '700', textAlign: 'center', paddingVertical: 12 },
   divider: { flexDirection: 'row', alignItems: 'center', gap: 10, marginVertical: 4 },
   line: { flex: 1, height: 1, backgroundColor: c.border },
+  formError: { borderRadius: 12, borderWidth: 1, borderColor: c.danger, backgroundColor: 'rgba(244,63,94,.10)', padding: 12, marginBottom: spacing.md },
+  formErrorText: { color: c.dangerText, fontWeight: '700', lineHeight: 19 },
 }));
