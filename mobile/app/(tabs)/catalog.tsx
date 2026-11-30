@@ -5,7 +5,7 @@ import { Button, Card, EmptyState, Input, Loading } from '@/components/ui';
 import { spacing } from '@/constants/theme';
 import { useThemedStyles } from '@/hooks/use-themed-styles';
 import type { Product } from '@/models';
-import { apiError } from '@/services/api';
+import { apiError, withRetry } from '@/services/api';
 import { b2bService } from '@/services/b2b.service';
 import { storage } from '@/services/storage';
 
@@ -16,7 +16,7 @@ export default function Catalog() {
   const [categories,setCategories]=useState<number[]>([]),[brands,setBrands]=useState<number[]>([]),[priceMin,setPriceMin]=useState(''),[priceMax,setPriceMax]=useState(''),[search,setSearch]=useState('');
   const [priority,setPriority]=useState<'BALANCEADO'|'PRECIO'|'TIEMPO'>('BALANCEADO'),[showFilters,setShowFilters]=useState(false),[showCart,setShowCart]=useState(false),[loading,setLoading]=useState(true),[matching,setMatching]=useState(false);
   const s=useStyles();
-  const load=useCallback(async()=>{setLoading(true);try{const [catalog,available,saved]=await Promise.all([b2bService.catalog({categorias:categories.length?categories:null,marcas:brands.length?brands:null,precioMin:priceMin?Number(priceMin):null,precioMax:priceMax?Number(priceMax):null,especificaciones:[]}),b2bService.productFilters(),storage.getCart<CartItem>()]);setProducts(catalog||[]);setFilters(available||{categorias:[],marcas:[]});setCart(saved||[]);}catch(e){Alert.alert('No se pudo cargar el catalogo',apiError(e));}finally{setLoading(false);}},[categories,brands,priceMin,priceMax]);
+  const load=useCallback(async()=>{setLoading(true);try{const [catalog,available,saved]=await withRetry(()=>Promise.all([b2bService.catalog({categorias:categories.length?categories:null,marcas:brands.length?brands:null,precioMin:priceMin?Number(priceMin):null,precioMax:priceMax?Number(priceMax):null,especificaciones:[]}),b2bService.productFilters(),storage.getCart<CartItem>()]));setProducts(catalog||[]);setFilters(available||{categorias:[],marcas:[]});setCart(saved||[]);}catch(e){Alert.alert('No se pudo cargar el catalogo',apiError(e));}finally{setLoading(false);}},[categories,brands,priceMin,priceMax]);
   useEffect(()=>{void load();},[load]);
   useEffect(()=>{if(typeof searchParam==='string'&&searchParam)setSearch(searchParam);},[searchParam]);
   const visible=products.filter(p=>[p.producto,p.nombre,p.marca,p.categoria,p.descripcion].filter(Boolean).join(' ').toLowerCase().includes(search.trim().toLowerCase()));
