@@ -18,7 +18,7 @@ import { router } from 'expo-router';
 import { enrichDetallesConCatalogo, estadoLabel, normalizeEstado } from '@/utils/solicitud';
 
 type Section = 'requests' | 'payments' | 'deliveries' | 'claims' | 'products' | 'api' | 'plans';
-type ClaimAction = 'MANTENER' | 'AVANZAR' | 'RETROCEDER' | 'CANCELAR';
+type ClaimAction = 'MANTENER' | 'AVANZAR' | 'RETROCEDER' | 'CAMBIAR_ESTADO' | 'CANCELAR';
 const id = (x: any) => Number(x?.idSolicitud || x?.solicitud?.idSolicitud || 0);
 const rfq = (x: any) => `RFQ-${new Date(x?.fechaCreacion || Date.now()).getFullYear()}-${String(id(x)).padStart(4, '0')}`;
 
@@ -34,7 +34,22 @@ const nextClaim = (x: any) => normalizeEstado(x?.estado) === 'ABIERTO' ? ['EN_RE
 const proof = (x: any) => x?.evidenciaUrl || x?.evidencia_url || x?.adjuntoUrl || x?.archivoUrl;
 /** El backend compara el código con .equals() sensible a mayúsculas: solo trim + mayúsculas, el guion es parte del valor. */
 const normalizeCode = (v: string) => v.trim().toUpperCase().replace(/\s/g, '');
-const ACTION_LABEL: Record<ClaimAction, string> = { MANTENER: 'Mantener', AVANZAR: 'Avanzar', RETROCEDER: 'Retroceder', CANCELAR: 'Cancelar pedido' };
+const ACTION_LABEL: Record<ClaimAction, string> = { MANTENER: 'Mantener', AVANZAR: 'Avanzar', RETROCEDER: 'Retroceder', CAMBIAR_ESTADO: 'Otro estado', CANCELAR: 'Cancelar pedido' };
+/** Igual que la web (claims.getEstadosDestino) y el backend (ReclamoService.DESTINOS_RECLAMO). */
+const CLAIM_TARGETS = [
+  { key: 'EN_PREPARACION', label: 'En preparación' },
+  { key: 'EN_CAMINO', label: 'En camino' },
+  { key: 'ENTREGADA', label: 'Entregado' },
+  { key: 'COMPLETADA', label: 'Completada' },
+];
+/** El código solo se pide al entregar por primera vez (igual que la web). */
+const needsDeliveryCode = (claimState: string, action: ClaimAction, target: string, estadoSolicitud: unknown) => {
+  if (!['RESUELTO', 'RECHAZADO'].includes(claimState)) return false;
+  const actual = normalizeEstado(estadoSolicitud);
+  if (action === 'AVANZAR') return actual === 'EN_CAMINO';
+  if (action === 'CAMBIAR_ESTADO') return ['ENTREGADA', 'COMPLETADA'].includes(target) && !['ENTREGADA', 'COMPLETADA'].includes(actual);
+  return false;
+};
 
 function Progress({ estado }: { estado: string }) {
   const s = useStyles();
@@ -62,7 +77,7 @@ export default function ProviderOperations({ initialSection = 'plans' }: { initi
   const [config, setConfig] = useState<any>({ apiUrl: '', apiTipo: 'REST', apiToken: '' }), [saving, setSaving] = useState(false), [testing, setTesting] = useState(false);
   const [subscription, setSubscription] = useState<any>(null), [planId, setPlanId] = useState(1), [months, setMonths] = useState(1);
   const [codeFor, setCodeFor] = useState<number | null>(null), [deliveryCode, setDeliveryCode] = useState('');
-  const [claimOpen, setClaimOpen] = useState<number | null>(null), [claimState, setClaimState] = useState(''), [claimAction, setClaimAction] = useState<ClaimAction>('MANTENER'), [resolution, setResolution] = useState(''), [claimCode, setClaimCode] = useState('');
+  const [claimOpen, setClaimOpen] = useState<number | null>(null), [claimState, setClaimState] = useState(''), [claimAction, setClaimAction] = useState<ClaimAction>('MANTENER'), [resolution, setResolution] = useState(''), [claimCode, setClaimCode] = useState(''), [claimTarget, setClaimTarget] = useState('');
 
   const load = useCallback(async () => {
     setError(null);
@@ -106,13 +121,14 @@ export default function ProviderOperations({ initialSection = 'plans' }: { initi
   const saveClaim = async (item: any) => {
     if (!claimState) return Alert.alert('Selecciona el nuevo estado');
     if (['RESUELTO', 'RECHAZADO'].includes(claimState) && !resolution.trim()) return Alert.alert('Resolución requerida', 'Describe la solución o el motivo de rechazo.');
-    const codeRequired = ['RESUELTO', 'RECHAZADO'].includes(claimState) && claimAction === 'AVANZAR' && normalizeEstado(item.estadoSolicitud) === 'EN_CAMINO';
+    if (['RESUELTO', 'RECHAZADO'].includes(claimState) && claimAction === 'CAMBIAR_ESTADO' && !claimTarget) return Alert.alert('Estado requerido', 'Selecciona el estado al que pasará la solicitud.');
+    const codeRequired = needsDeliveryCode(claimState, claimAction, claimTarget, item.estadoSolicitud);
     if (codeRequired && !claimCode.trim()) return Alert.alert('Código requerido', 'Ingresa el código de entrega.');
     setBusy(`claim-${item.idReclamo}`);
     try {
-      await b2bService.updateClaim(Number(item.idReclamo), { estado: claimState, resolucion: resolution.trim(), accion: claimAction, codigoEntrega: normalizeCode(claimCode) });
+      await b2bService.updateClaim(Number(item.idReclamo), { estado: claimState, resolucion: resolution.trim(), accion: claimAction, codigoEntrega: normalizeCode(claimCode), nuevoEstado: claimAction === 'CAMBIAR_ESTADO' ? claimTarget : undefined });
       setItems(cur => cur.map(x => x.idReclamo === item.idReclamo ? { ...x, estado: claimState, resolucion: resolution.trim() || x.resolucion } : x));
-      setClaimState(''); setClaimAction('MANTENER'); setResolution(''); setClaimCode(''); setClaimOpen(null);
+      setClaimState(''); setClaimAction('MANTENER'); setResolution(''); setClaimCode(''); setClaimTarget(''); setClaimOpen(null);
       void load();
     } catch (e) { Alert.alert('No se pudo actualizar el reclamo', apiError(e)); }
     finally { setBusy(null); }
@@ -228,7 +244,7 @@ export default function ProviderOperations({ initialSection = 'plans' }: { initi
       ListEmptyComponent={error ? null : <EmptyState title={filter === 'activos' ? (isClaims ? 'Sin reclamos abiertos' : 'Sin entregas en curso') : 'Sin registros'} detail="No hay información en este filtro." />}
       renderItem={({ item }) => {
         if (isClaims) {
-          const options = nextClaim(item), open_ = claimOpen === item.idReclamo, requiresCode = ['RESUELTO', 'RECHAZADO'].includes(claimState) && claimAction === 'AVANZAR' && normalizeEstado(item.estadoSolicitud) === 'EN_CAMINO';
+          const options = nextClaim(item), open_ = claimOpen === item.idReclamo, requiresCode = needsDeliveryCode(claimState, claimAction, claimTarget, item.estadoSolicitud);
           return <EntityCard onPress={() => void open(item)} icon="alert-circle-outline" title={String(item.tipo || 'Reclamo').replaceAll('_', ' ')}
             subtitle={[item.nombreCliente, item.nombreEmpresa].filter(Boolean).join(' · ')} status={<StatusChip estado={item.estado} />}
             meta={[{ icon: 'document-text-outline', value: id(item) ? rfq(item) : '' }, { icon: 'calendar-outline', value: dateShort(item.fechaCreacion || item.fecha) }, { icon: 'location-outline', value: item.direccionEnvio }]}>
@@ -238,12 +254,14 @@ export default function ProviderOperations({ initialSection = 'plans' }: { initi
             {item.resolucion ? <ResolvedNote tone={normalizeEstado(item.estado) === 'RECHAZADO' ? 'danger' : 'success'} title="Resolución" detail={item.resolucion} /> : null}
             {!options.length ? (!item.resolucion ? <ResolvedNote title="Reclamo cerrado" detail="No admite más cambios." /> : null)
               : !open_ ? <View style={styles.actions}>{options.map(v => <Button key={v} style={styles.flex} title={v === 'EN_REVISION' ? 'Pasar a revisión' : v === 'RESUELTO' ? 'Resolver' : 'Rechazar'} variant={v === 'RECHAZADO' ? 'danger' : v === 'EN_REVISION' ? 'primary' : 'secondary'}
-                onPress={() => { setClaimOpen(item.idReclamo); setClaimState(v); setClaimAction('MANTENER'); setResolution(''); setClaimCode(''); }} />)}</View>
+                onPress={() => { setClaimOpen(item.idReclamo); setClaimState(v); setClaimAction('MANTENER'); setResolution(''); setClaimCode(''); setClaimTarget(''); }} />)}</View>
               : <View style={styles.form}>
                 <Text style={styles.label}>Nuevo estado: {claimState === 'EN_REVISION' ? 'En revisión' : claimState === 'RESUELTO' ? 'Resuelto' : 'Rechazado'}</Text>
                 <Input label="Resolución / motivo" value={resolution} onChangeText={setResolution} multiline placeholder="Describe la revisión, solución o motivo" />
                 {['RESUELTO', 'RECHAZADO'].includes(claimState) ? <><Text style={styles.label}>Acción sobre el pedido</Text>
-                  <FilterChips value={claimAction} onChange={setClaimAction} options={(['MANTENER', 'AVANZAR', 'RETROCEDER', 'CANCELAR'] as ClaimAction[]).map(a => ({ key: a, label: ACTION_LABEL[a] }))} /></> : null}
+                  <FilterChips value={claimAction} onChange={setClaimAction} options={(['MANTENER', 'RETROCEDER', 'AVANZAR', 'CAMBIAR_ESTADO', 'CANCELAR'] as ClaimAction[]).map(a => ({ key: a, label: ACTION_LABEL[a] }))} /></> : null}
+                {claimAction === 'CAMBIAR_ESTADO' && ['RESUELTO', 'RECHAZADO'].includes(claimState) ? <><Text style={styles.label}>Pasar la solicitud a</Text>
+                  <FilterChips value={claimTarget} onChange={setClaimTarget} options={CLAIM_TARGETS.filter(t => t.key !== normalizeEstado(item.estadoSolicitud))} /></> : null}
                 {requiresCode ? <Input label="Código de entrega" value={claimCode} onChangeText={setClaimCode} autoCapitalize="characters" placeholder="Ej. NP-482913" /> : null}
                 <View style={styles.actions}>
                   <Button style={styles.flex} title="Cancelar" variant="secondary" onPress={() => setClaimOpen(null)} />
