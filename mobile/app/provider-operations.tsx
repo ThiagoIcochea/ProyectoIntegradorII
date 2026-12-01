@@ -43,6 +43,13 @@ const CLAIM_TARGETS = [
   { key: 'COMPLETADA', label: 'Completada' },
 ];
 /** El código solo se pide al entregar por primera vez (igual que la web). */
+/** Reenvío tras una entrega: el backend genera un código nuevo (igual aviso que la web). */
+const isReshipment = (claimState: string, action: ClaimAction, target: string, estadoSolicitud: unknown) => {
+  if (!['RESUELTO', 'RECHAZADO'].includes(claimState)) return false;
+  const actual = normalizeEstado(estadoSolicitud);
+  const destino = action === 'CAMBIAR_ESTADO' ? target : action === 'RETROCEDER' && actual === 'ENTREGADA' ? 'EN_CAMINO' : '';
+  return ['ENTREGADA', 'COMPLETADA'].includes(actual) && ['EN_PREPARACION', 'EN_CAMINO'].includes(destino);
+};
 const needsDeliveryCode = (claimState: string, action: ClaimAction, target: string, estadoSolicitud: unknown) => {
   if (!['RESUELTO', 'RECHAZADO'].includes(claimState)) return false;
   const actual = normalizeEstado(estadoSolicitud);
@@ -262,6 +269,7 @@ export default function ProviderOperations({ initialSection = 'plans' }: { initi
                   <FilterChips value={claimAction} onChange={setClaimAction} options={(['MANTENER', 'RETROCEDER', 'AVANZAR', 'CAMBIAR_ESTADO', 'CANCELAR'] as ClaimAction[]).map(a => ({ key: a, label: ACTION_LABEL[a] }))} /></> : null}
                 {claimAction === 'CAMBIAR_ESTADO' && ['RESUELTO', 'RECHAZADO'].includes(claimState) ? <><Text style={styles.label}>Pasar la solicitud a</Text>
                   <FilterChips value={claimTarget} onChange={setClaimTarget} options={CLAIM_TARGETS.filter(t => t.key !== normalizeEstado(item.estadoSolicitud))} /></> : null}
+                {isReshipment(claimState, claimAction, claimTarget, item.estadoSolicitud) ? <ResolvedNote tone="info" title="Reenvío" detail="Se generará un nuevo código de recepción y el cliente lo verá en su seguimiento." /> : null}
                 {requiresCode ? <Input label="Código de entrega" value={claimCode} onChangeText={setClaimCode} autoCapitalize="characters" placeholder="Ej. NP-482913" /> : null}
                 <View style={styles.actions}>
                   <Button style={styles.flex} title="Cancelar" variant="secondary" onPress={() => setClaimOpen(null)} />

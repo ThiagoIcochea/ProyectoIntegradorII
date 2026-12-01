@@ -4,7 +4,7 @@
     "slug": "nethink-b2b",
     "icon": "./assets/icon.png",
     "scheme": "nethinkb2b",
-    "version": "1.2.4",
+    "version": "1.2.5",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "splash": {
@@ -44,7 +44,7 @@
     },
     "android": {
       "package": "com.nethink.b2b",
-      "versionCode": 7,
+      "versionCode": 8,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#0f172a"
