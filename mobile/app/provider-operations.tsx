@@ -22,13 +22,11 @@ type ClaimAction = 'MANTENER' | 'AVANZAR' | 'RETROCEDER' | 'CANCELAR';
 const id = (x: any) => Number(x?.idSolicitud || x?.solicitud?.idSolicitud || 0);
 const rfq = (x: any) => `RFQ-${new Date(x?.fechaCreacion || Date.now()).getFullYear()}-${String(id(x)).padStart(4, '0')}`;
 
-/** Mismo mapa que el backend (SolicitudService.siguientesEstadosProveedor). */
-const NEXT: Record<string, { value: string; label: string; icon: keyof typeof Ionicons.glyphMap; danger?: boolean }[]> = {
-  PAGADA: [{ value: 'EN_PREPARACION', label: 'Iniciar preparación', icon: 'cube-outline' }],
-  CONFIRMADA: [{ value: 'EN_PREPARACION', label: 'Iniciar preparación', icon: 'cube-outline' }],
-  EN_PREPARACION: [{ value: 'EN_CAMINO', label: 'Despachar (en camino)', icon: 'car-outline' }, { value: 'ESPERANDO_ENVIO', label: 'Esperando envío', icon: 'time-outline' }],
-  ESPERANDO_ENVIO: [{ value: 'EN_CAMINO', label: 'Despachar (en camino)', icon: 'car-outline' }],
-  EN_CAMINO: [{ value: 'ENTREGADA', label: 'Confirmar entrega', icon: 'checkmark-done-outline' }, { value: 'NO_ENTREGADA', label: 'No entregado', icon: 'close-circle-outline', danger: true }],
+/** Igual que la web (Entregas) y el backend: Pagado → En preparación → En camino → Entregado. */
+const NEXT: Record<string, { value: string; label: string; icon: keyof typeof Ionicons.glyphMap }[]> = {
+  PAGADA: [{ value: 'EN_PREPARACION', label: 'Pasar a En preparación', icon: 'cube-outline' }],
+  EN_PREPARACION: [{ value: 'EN_CAMINO', label: 'Pasar a En camino', icon: 'car-outline' }],
+  EN_CAMINO: [{ value: 'ENTREGADA', label: 'Marcar como Entregado', icon: 'checkmark-done-outline' }],
 };
 const STEPS = ['PAGADA', 'EN_PREPARACION', 'EN_CAMINO', 'ENTREGADA'];
 const STEP_LABEL = ['Pagado', 'Preparación', 'En camino', 'Entregado'];
@@ -42,7 +40,7 @@ function Progress({ estado }: { estado: string }) {
   const s = useStyles();
   const { theme } = useTheme();
   const c = paletteFor(theme);
-  const idx = STEPS.indexOf(estado === 'ESPERANDO_ENVIO' ? 'EN_PREPARACION' : estado === 'CONFIRMADA' ? 'PAGADA' : estado);
+  const idx = STEPS.indexOf(estado);
   if (idx < 0) return null;
   return <View style={s.progress} accessibilityLabel={`Progreso: ${STEP_LABEL[idx]}`}>
     {STEPS.map((st, i) => <View key={st} style={s.progressStep}>
@@ -153,7 +151,7 @@ export default function ProviderOperations({ initialSection = 'plans' }: { initi
 
   const header = (title: string, subtitle?: string) => inTabs ? null : <ScreenHeader title={title} subtitle={subtitle} fallback="/(tabs)/more" />;
 
-  const closedDelivery = (x: any) => ['ENTREGADA', 'NO_ENTREGADA', 'COMPLETADA', 'CANCELADA'].includes(normalizeEstado(x.estado));
+  const closedDelivery = (x: any) => ['ENTREGADA', 'COMPLETADA', 'CANCELADA'].includes(normalizeEstado(x.estado));
   const closedClaim = (x: any) => ['RESUELTO', 'RECHAZADO', 'CERRADO'].includes(normalizeEstado(x.estado));
   const isClosed = section === 'claims' ? closedClaim : closedDelivery;
   const counts = useMemo(() => ({ activos: items.filter(x => !isClosed(x)).length, cerrados: items.filter(isClosed).length, todos: items.length }), [items, section]);
@@ -262,14 +260,13 @@ export default function ProviderOperations({ initialSection = 'plans' }: { initi
           <Progress estado={estado} />
           {next.length ? <>
             {next.some(n => n.value === 'ENTREGADA') && codeFor === id(item) ? <Input label="Código de recepción" value={deliveryCode} onChangeText={setDeliveryCode} autoCapitalize="characters" placeholder="Código entregado al cliente" /> : null}
-            <View style={styles.actions}>{next.map((n, ni) => <Button key={n.value} style={styles.flex} title={n.label} variant={n.danger ? 'danger' : ni === 0 ? 'primary' : 'secondary'} loading={busy === `${id(item)}-${n.value}`}
+            <View style={styles.actions}>{next.map(n => <Button key={n.value} style={styles.flex} title={n.label} loading={busy === `${id(item)}-${n.value}`}
               onPress={() => {
                 if (n.value === 'ENTREGADA' && codeFor !== id(item)) { setCodeFor(id(item)); setDeliveryCode(''); return; }
-                if (n.danger) return confirm('Marcar como no entregado', 'Se registrará que el pedido no pudo entregarse.', () => void advance(item, n.value));
                 void advance(item, n.value);
               }} />)}</View>
-          </> : <ResolvedNote tone={estado === 'ENTREGADA' || estado === 'COMPLETADA' ? 'success' : estado === 'NO_ENTREGADA' || estado === 'CANCELADA' ? 'danger' : 'neutral'}
-            title={estado === 'ENTREGADA' || estado === 'COMPLETADA' ? 'Pedido entregado' : estado === 'NO_ENTREGADA' ? 'No entregado' : estado === 'CANCELADA' ? 'Pedido cancelado' : 'Sin acciones disponibles'}
+          </> : <ResolvedNote tone={estado === 'ENTREGADA' || estado === 'COMPLETADA' ? 'success' : estado === 'CANCELADA' ? 'danger' : 'neutral'}
+            title={estado === 'ENTREGADA' || estado === 'COMPLETADA' ? 'Pedido entregado' : estado === 'CANCELADA' ? 'Pedido cancelado' : 'Sin acciones disponibles'}
             detail={['PAGO_VALIDANDO', 'PEDIDO_APROBADO', 'PAGO_PENDIENTE'].includes(estado) ? 'Se habilita cuando el pago esté aprobado.' : undefined} />}
         </EntityCard>;
       }} />
